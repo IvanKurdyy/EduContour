@@ -1,0 +1,12 @@
+*.env
+*.md
+*.pptx
+*.pdf
+*.docx
+*.txt
+/actions-runner
+__pycache__/
+.pytest_cache/
+!README.md
+!requirements.txt
+backups/

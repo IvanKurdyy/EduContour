@@ -1,0 +1,23 @@
+name: Обновить локальный сайт
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: educontour-local-deploy
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/check.yml
+  deploy:
+    needs: check
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - shell: powershell
+        run: |
+          if (-not (Invoke-RestMethod http://127.0.0.1:8082/api/health).ok) {
+            throw 'EduContour health check failed'
+          }
