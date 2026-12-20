@@ -16,11 +16,16 @@ async function api(url, data, method = data === undefined ? 'GET' : 'POST') {
 const labels = {
   login:['Вход в кабинет','Войти'], register:['Создать аккаунт','Зарегистрироваться'],
   course:['Новый курс','Опубликовать курс'], submit:['Сдать работу','Отправить репетитору'],
-  review:['Проверка работы','Сохранить результат'],
-  deleteMaterial:['Удалить материал?', 'Удалить']
+  review:['Проверка работы','Сохранить результат']
 }
 createApp({
-  data:()=>({user:null,courses:[],course:null,page:'catalog',query:'',tab:'Материалы',tabs:['Материалы','Задания','Прогресс'],modal:'',target:null,error:'',busy:false,loading:true,pending:null}),
+  data:()=>({user:null,courses:[],course:null,page:'catalog',query:'',tab:'Материалы',tabs:['Материалы','Задания','Прогресс'],modal:'',target:null,error:'',busy:false,loading:true,pending:null,
+    removalId:null, removalError:'', deleting:false
+  }),
+  watch:{
+    tab(){this.cancelRemoval()},
+    course(){this.cancelRemoval()}
+  },
   computed:{
     isTeacher(){return this.user?.role==='teacher'},
     filtered(){const q=this.query.trim().toLocaleLowerCase();return this.courses.filter(c=>(this.page!=='mine'||c.mine)&&(c.title+' '+c.teacher).toLocaleLowerCase().includes(q))},
@@ -62,6 +67,27 @@ createApp({
       try{if(!c.mine)await api('courses/'+c.id+'/join',{});this.courses=await api('courses');this.go('course/'+c.id)}catch(e){this.error=e.message}
     },
     async logout(){try{await api('logout',{});await this.refresh();this.course=null;this.page='catalog';this.go('catalog')}catch(e){this.error=e.message}},
+    cancelRemoval(){
+      this.removalId = null
+      this.removalError = ''
+    },
+    async deleteMaterial(unit){
+      if(this.deleting || this.removalId !== unit.id) return
+      const course = this.course
+      this.deleting = true
+      this.removalError = ''
+      try{
+        await api(`courses/${course.id}/materials/${unit.id}`, undefined, 'DELETE')
+        course.units = course.units.filter(item => item.id !== unit.id)
+        const card = this.courses.find(item => item.id === course.id)
+        if(card) card.materials = course.units.filter(item => item.kind === 'material').length
+        this.cancelRemoval()
+      }catch(err){
+        this.removalError = err.message
+      }finally{
+        this.deleting = false
+      }
+    },
     async save(e){
       if(this.busy)return
       this.error='';this.busy=true
@@ -77,13 +103,6 @@ createApp({
           if(selected && (!this.isTeacher||selected.mine))await this.enter(selected);else this.home()
         }else if(mode==='course'){
           const c=await api('courses',data);this.courses=await api('courses');this.go('course/'+c.id)
-        }else if(mode==='deleteMaterial'){
-          const course = this.course
-          const id = this.target.id
-          await api(`courses/${course.id}/materials/${id}`, undefined, 'DELETE')
-          course.units = course.units.filter(unit => unit.id !== id)
-          const card = this.courses.find(item => item.id === course.id)
-          if(card) card.materials = course.units.filter(unit => unit.kind === 'material').length
         }else{
           if(mode==='unit'){fd.set('kind',this.tab==='Материалы'?'material':'task');await api('courses/'+this.course.id+'/units',fd)}
           if(mode==='submit')await api('tasks/'+this.target.id+'/submit',fd)

@@ -52,15 +52,19 @@ def check_material_removal(teacher, student, cid, original_file):
     assert student.request.delete(draft_url).status == 403
     expect(student.get_by_role("button", name="Удалить")).to_have_count(0)
 
+    # First action on a freshly loaded course, with no other form opened.
+    teacher.reload()
     remove = draft.get_by_role("button", name="Удалить")
     remove.click()
-    dialog = teacher.get_by_role("dialog")
-    expect(dialog).to_contain_text("Черновик")
-    expect(dialog).to_contain_text("lesson.txt")
-    dialog.get_by_role("button", name="Отмена").click()
+    confirmation = draft.get_by_role("group", name="Подтверждение удаления")
+    expect(confirmation).to_be_visible()
+    expect(confirmation).to_contain_text("Черновик")
+    expect(confirmation).to_contain_text("lesson.txt")
+    confirmation.get_by_role("button", name="Отмена").click()
+    expect(confirmation).to_have_count(0)
     assert student.request.get(BASE + draft_file).body() == b"lesson"
     remove.click()
-    dialog.get_by_role("button", name="Удалить", exact=True).click()
+    confirmation.get_by_role("button", name="Подтвердить удаление").click()
     expect(draft).to_have_count(0)
     assert student.request.get(BASE + draft_file).status == 404
     assert student.request.get(BASE + original_file).body() == b"lesson"

@@ -15,7 +15,7 @@ from uuid import uuid4
 import boto3
 import psycopg
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from pydantic import BaseModel, EmailStr, Field
@@ -112,7 +112,14 @@ async def lifespan(app):
 
 
 app = FastAPI(title="EduContour", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+STATIC = ROOT / "static"
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+# Keep the Vue template and cached browser assets in sync across Docker builds.
+INDEX = (STATIC / "index.html").read_text(encoding="utf-8")
+for asset in ("app.js", "style.css"):
+    version = hashlib.sha256((STATIC / asset).read_bytes()).hexdigest()[:16]
+    INDEX = INDEX.replace(f"/static/{asset}", f"/static/{asset}?v={version}")
 
 
 @app.middleware("http")
@@ -129,7 +136,7 @@ async def same_origin(request: Request, call_next):
 
 @app.get("/")
 def index():
-    return FileResponse(ROOT / "static/index.html")
+    return HTMLResponse(INDEX, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/health")

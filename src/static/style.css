@@ -4,7 +4,8 @@ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI"
 [v-cloak]{display:none}button,input,textarea,select{font:inherit}button,a{cursor:pointer}button{border:0;color:inherit;background:transparent}a{color:var(--green)}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #c87746;outline-offset:3px}
 .outline.remove{color:#99381f;border-color:#e4c4b8;padding:7px 13px}
 .outline.remove:hover{background:#fff0e8}
-.removal-text{overflow-wrap:anywhere}
+.removal{margin-top:14px;padding:16px;background:#fff2eb;border:1px solid #e4c4b8;border-radius:10px}
+.removal p{margin:0 0 14px;overflow-wrap:anywhere}
 .removal-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
 .primary.remove{background:#a33622}
 .primary.remove:hover{background:#822a1b}

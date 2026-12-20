@@ -19,8 +19,20 @@
   <div class="line">
     <h3>{{u.title}}</h3>
     <small v-if="u.due">До {{dateText(u.due)}}</small>
-    <button v-if="u.kind==='material' && course.owner===user.id" class="outline remove"
-            @click="open('deleteMaterial',u)">Удалить</button>
+    <button v-if="u.kind==='material' && course.owner===user.id && removalId!==u.id"
+            class="outline remove" type="button" :disabled="deleting"
+            @click="removalError=''; removalId=u.id">Удалить</button>
+  </div>
+  <div v-if="removalId===u.id" class="removal" role="group" aria-label="Подтверждение удаления"
+       @keydown.esc="cancelRemoval">
+    <p>Удалить «{{u.title}}»<span v-if="u.filename"> вместе с файлом «{{u.filename}}»</span> из курса для всех учеников?</p>
+    <p v-if="removalError" class="error" role="alert">{{removalError}}</p>
+    <div class="removal-actions">
+      <button type="button" class="outline" :disabled="deleting" @click="cancelRemoval">Отмена</button>
+      <button type="button" class="primary remove" :disabled="deleting" @click="deleteMaterial(u)">
+        {{deleting ? 'Удаляем…' : 'Подтвердить удаление'}}
+      </button>
+    </div>
   </div>
   <p class="preserve">{{u.body}}</p>
   <a v-if="u.filename" :href="'/api/files/unit/'+u.id">↓ {{u.filename}}</a>
@@ -35,13 +47,5 @@
 <template v-if="['unit','submit'].includes(modal)"><label>{{modal==='submit'?'Твой ответ':'Содержание'}}<textarea name="body" maxlength="10000"></textarea></label><label>Прикрепить файл · до 10 МБ<input type="file" name="file"></label></template>
 <template v-if="modal==='review'"><label>Балл из 100<input name="score" type="number" min="0" max="100" :value="target.score" required></label><label>Комментарий<textarea name="feedback" :value="target.feedback" required maxlength="4000"></textarea></label></template>
 <p role="alert" v-if="error" class="error">{{error}}</p>
-<template v-if="modal==='deleteMaterial'">
-  <p class="removal-text">Материал «{{target.title}}»<span v-if="target.filename"> и файл «{{target.filename}}»</span>
-    {{target.filename ? 'исчезнут' : 'исчезнет'}} из курса у всех учеников. Отменить удаление нельзя.</p>
-  <div class="removal-actions">
-    <button type="button" class="outline" :disabled="busy" @click="close">Отмена</button>
-    <button type="submit" class="primary remove" :disabled="busy">{{busy?'Удаляем…':actionLabel}}</button>
-  </div>
-</template>
-<button v-else class="primary" :disabled="busy">{{busy?'Сохраняем…':actionLabel}}</button>
+<button class="primary" :disabled="busy">{{busy?'Сохраняем…':actionLabel}}</button>
 <button type="button" class="switch" v-if="modal==='login' || modal==='register'" @click="open(modal==='login'?'register':'login')">{{modal==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}}</button></form></dialog></div></body></html>
