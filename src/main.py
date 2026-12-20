@@ -39,6 +39,23 @@ def database():
         yield db
 
 
+def delete_attachments(stop):
+    while not stop.is_set():
+        try:
+            with connect() as db:
+                row = db.execute(
+                    "SELECT object_key FROM file_deletions LIMIT 1 FOR UPDATE SKIP LOCKED"
+                ).fetchone()
+                if row:
+                    s3.delete_object(Bucket=BUCKET, Key=row["object_key"])
+                    db.execute("DELETE FROM file_deletions WHERE object_key=%s", (row["object_key"],))
+            if row:
+                continue
+        except Exception:
+            logging.exception("Attachment deletion will retry")
+        stop.wait(10)
+
+
 def deliver(stop):
     while not stop.is_set():
         try:
@@ -85,11 +102,13 @@ async def lifespan(app):
                 raise
             time.sleep(1)
     stop = Event()
-    worker = Thread(target=deliver, args=(stop,), daemon=True)
-    worker.start()
+    workers = [Thread(target=job, args=(stop,), daemon=True) for job in (deliver, delete_attachments)]
+    for worker in workers:
+        worker.start()
     yield
     stop.set()
-    worker.join(timeout=6)
+    for worker in workers:
+        worker.join(timeout=6)
 
 
 app = FastAPI(title="EduContour", lifespan=lifespan)
@@ -99,7 +118,7 @@ app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 @app.middleware("http")
 async def same_origin(request: Request, call_next):
     origin = request.headers.get("origin")
-    if request.method == "POST" and origin and urlsplit(origin).netloc != request.headers.get("host"):
+    if request.method in {"POST", "DELETE"} and origin and urlsplit(origin).netloc != request.headers.get("host"):
         return JSONResponse({"detail": "Недопустимый источник запроса"}, status_code=403)
     result = await call_next(request)
     result.headers["X-Content-Type-Options"] = "nosniff"
@@ -271,6 +290,21 @@ def add_unit(cid: int, kind: Literal["material","task"] = Form(), topic: str = F
         db.execute("""INSERT INTO mail_queue(recipient,subject,body) SELECT email,'Новое задание',%s FROM users
             JOIN members ON student=users.id WHERE course=%s""", (f"{title} · Сдать до {due}", cid))
     return row
+
+
+@app.delete("/api/courses/{cid}/materials/{material_id}")
+def delete_material(cid: int, material_id: int, user=Depends(member), db=Depends(database)):
+    access(db, cid, user, owner_only=True)
+    removed = db.execute(
+        """DELETE FROM units WHERE course=%s AND id=%s AND kind='material'
+           RETURNING object_key""", (cid, material_id)
+    ).fetchone()
+    if not removed:
+        raise HTTPException(404, "Материал не найден. Обнови страницу курса.")
+    if removed["object_key"]:
+        # Queue cleanup in the same transaction so a rollback preserves the attachment.
+        db.execute("INSERT INTO file_deletions(object_key) VALUES (%s)", (removed["object_key"],))
+    return {"ok": True}
 
 
 @app.post("/api/tasks/{tid}/submit")

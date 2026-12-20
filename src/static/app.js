@@ -1,8 +1,7 @@
 const {createApp} = Vue
-async function api(url, data) {
-  const options = {}
+async function api(url, data, method = data === undefined ? 'GET' : 'POST') {
+  const options = {method}
   if (data !== undefined) {
-    options.method = 'POST'
     if (data instanceof FormData) options.body = data
     else {
       options.headers = {'Content-Type':'application/json'}
@@ -17,7 +16,8 @@ async function api(url, data) {
 const labels = {
   login:['Вход в кабинет','Войти'], register:['Создать аккаунт','Зарегистрироваться'],
   course:['Новый курс','Опубликовать курс'], submit:['Сдать работу','Отправить репетитору'],
-  review:['Проверка работы','Сохранить результат']
+  review:['Проверка работы','Сохранить результат'],
+  deleteMaterial:['Удалить материал?', 'Удалить']
 }
 createApp({
   data:()=>({user:null,courses:[],course:null,page:'catalog',query:'',tab:'Материалы',tabs:['Материалы','Задания','Прогресс'],modal:'',target:null,error:'',busy:false,loading:true,pending:null}),
@@ -77,6 +77,13 @@ createApp({
           if(selected && (!this.isTeacher||selected.mine))await this.enter(selected);else this.home()
         }else if(mode==='course'){
           const c=await api('courses',data);this.courses=await api('courses');this.go('course/'+c.id)
+        }else if(mode==='deleteMaterial'){
+          const course = this.course
+          const id = this.target.id
+          await api(`courses/${course.id}/materials/${id}`, undefined, 'DELETE')
+          course.units = course.units.filter(unit => unit.id !== id)
+          const card = this.courses.find(item => item.id === course.id)
+          if(card) card.materials = course.units.filter(unit => unit.kind === 'material').length
         }else{
           if(mode==='unit'){fd.set('kind',this.tab==='Материалы'?'material':'task');await api('courses/'+this.course.id+'/units',fd)}
           if(mode==='submit')await api('tasks/'+this.target.id+'/submit',fd)

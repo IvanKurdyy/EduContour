@@ -41,6 +41,37 @@ def add_unit(page, kind, title):
     expect(page.get_by_role("heading", name=title)).to_be_visible()
 
 
+def check_material_removal(teacher, student, cid, original_file):
+    add_unit(teacher, "material", "Черновик")
+    draft = teacher.get_by_role("article").filter(has_text="Черновик")
+    draft_file = draft.get_by_role("link").get_attribute("href")
+    course_url = f"{BASE}/api/courses/{cid}"
+    draft_url = f"{course_url}/materials/{draft_file.split('/')[-1]}"
+    task = next(u for u in teacher.request.get(course_url).json()["units"] if u["kind"] == "task")
+    assert teacher.request.delete(f"{course_url}/materials/{task['id']}").status == 404
+    assert student.request.delete(draft_url).status == 403
+    expect(student.get_by_role("button", name="Удалить")).to_have_count(0)
+
+    remove = draft.get_by_role("button", name="Удалить")
+    remove.click()
+    dialog = teacher.get_by_role("dialog")
+    expect(dialog).to_contain_text("Черновик")
+    expect(dialog).to_contain_text("lesson.txt")
+    dialog.get_by_role("button", name="Отмена").click()
+    assert student.request.get(BASE + draft_file).body() == b"lesson"
+    remove.click()
+    dialog.get_by_role("button", name="Удалить", exact=True).click()
+    expect(draft).to_have_count(0)
+    assert student.request.get(BASE + draft_file).status == 404
+    assert student.request.get(BASE + original_file).body() == b"lesson"
+    assert teacher.request.delete(draft_url).status == 404
+    teacher.get_by_role("button", name="К курсам").click()
+    card = teacher.get_by_role("article").filter(has_text=TITLE)
+    expect(card).to_contain_text("Материалов · 1")
+    card.get_by_role("button", name="Открыть курс").click()
+    expect(teacher.get_by_role("heading", name="Конспект")).to_be_visible()
+
+
 def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel=os.getenv("BROWSER_CHANNEL") or None)
@@ -61,7 +92,10 @@ def run():
         material_url = student.get_by_role("link", name="lesson.txt").get_attribute("href")
         assert student.request.get(BASE + material_url).body() == b"lesson"
         add_unit(teacher, "task", "Катеты и гипотенуза")
+        check_material_removal(teacher, student, cid, material_url)
         student.reload()
+        expect(student.get_by_role("heading", name="Конспект")).to_be_visible()
+        expect(student.get_by_role("heading", name="Черновик")).to_have_count(0)
         student.get_by_role("button", name="Задания", exact=True).click()
         student.get_by_role("button", name="Сдать работу").click()
         form = student.locator("dialog")

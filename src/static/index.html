@@ -15,7 +15,15 @@
 <template v-else><button class="backlink" @click="home">← К курсам</button><div class="coursehead"><p class="eyebrow"><i></i>Учебный курс</p><h1>{{course.title}}</h1><p class="intro">{{course.description}}</p></div>
 <div class="tabs"><button v-for="t in tabs" :class="{active:tab===t}" @click="tab=t">{{t}}</button></div>
 <div class="sectionhead"><h2>{{tab}}</h2><button v-if="isTeacher && tab!=='Прогресс'" class="primary" @click="open('unit')">{{tab==='Материалы'?'Добавить материал':'Выдать задание'}} ＋</button></div>
-<template v-if="tab!=='Прогресс'"><p class="empty" v-if="!topics.length">Здесь пока пусто.</p><section v-for="topic in topics" class="topic"><p class="eyebrow"><i></i>{{topic}}</p><article class="unit" v-for="u in units.filter(x=>x.topic===topic)" :key="u.id"><div class="line"><h3>{{u.title}}</h3><small v-if="u.due">До {{dateText(u.due)}}</small></div><p class="preserve">{{u.body}}</p><a v-if="u.filename" :href="'/api/files/unit/'+u.id">↓ {{u.filename}}</a>
+<template v-if="tab!=='Прогресс'"><p class="empty" v-if="!topics.length">Здесь пока пусто.</p><section v-for="topic in topics" class="topic"><p class="eyebrow"><i></i>{{topic}}</p><article class="unit" v-for="u in units.filter(x=>x.topic===topic)" :key="u.id">
+  <div class="line">
+    <h3>{{u.title}}</h3>
+    <small v-if="u.due">До {{dateText(u.due)}}</small>
+    <button v-if="u.kind==='material' && course.owner===user.id" class="outline remove"
+            @click="open('deleteMaterial',u)">Удалить</button>
+  </div>
+  <p class="preserve">{{u.body}}</p>
+  <a v-if="u.filename" :href="'/api/files/unit/'+u.id">↓ {{u.filename}}</a>
 <template v-if="u.kind==='task'"><button v-if="!isTeacher && !responses(u).length" class="outline" @click="open('submit',u)">Сдать работу ↗</button><p v-if="!isTeacher && !responses(u).length" class="muted">{{overdue(u)?'Срок прошёл · можно сдать позже':'Ожидает сдачи'}}</p><p v-if="isTeacher && !responses(u).length" class="muted">Сданных работ пока нет</p>
 <div v-for="s in responses(u)" class="response"><div class="line"><strong>{{studentName(s.student)}}</strong><span class="pill">{{s.score===null?'На проверке':s.score+' / 100'}}</span></div><small>Сдано {{dateText(s.sent)}}</small><p class="preserve">{{s.body}}</p><a v-if="s.filename" :href="'/api/files/submission/'+s.id">↓ {{s.filename}}</a><p v-if="s.feedback" class="preserve"><b>Комментарий репетитора</b><br>{{s.feedback}}</p><button v-if="isTeacher" class="outline" @click="open('review',s)">{{s.score===null?'Проверить':'Изменить оценку'}}</button></div></template></article></section></template>
 <template v-else><p class="empty" v-if="!course.students.length">Когда ученик запишется на курс, здесь появятся его результаты.</p><article v-for="s in progress" class="unit"><h3>{{s.name}}</h3><p>Сдано {{s.sent}} из {{s.total}} · Проверено {{s.checked}} · Средний балл {{s.average??'—'}}</p><progress :value="s.checked" :max="s.total||1"></progress><p v-for="t in s.tasks" class="line"><span>{{t.title}}</span><b>{{t.status}}</b></p></article></template></template>
@@ -26,4 +34,14 @@
 <template v-if="modal==='unit'"><label>Тема<input name="topic" list="topics" maxlength="100" required><datalist id="topics"><option v-for="t in allTopics">{{t}}</option></datalist></label><label>Название<input name="title" required maxlength="160"></label><label v-if="tab==='Задания'">Сдать до<input type="date" name="due" required></label></template>
 <template v-if="['unit','submit'].includes(modal)"><label>{{modal==='submit'?'Твой ответ':'Содержание'}}<textarea name="body" maxlength="10000"></textarea></label><label>Прикрепить файл · до 10 МБ<input type="file" name="file"></label></template>
 <template v-if="modal==='review'"><label>Балл из 100<input name="score" type="number" min="0" max="100" :value="target.score" required></label><label>Комментарий<textarea name="feedback" :value="target.feedback" required maxlength="4000"></textarea></label></template>
-<p role="alert" v-if="error" class="error">{{error}}</p><button class="primary" :disabled="busy">{{busy?'Сохраняем…':actionLabel}}</button><button type="button" class="switch" v-if="modal==='login' || modal==='register'" @click="open(modal==='login'?'register':'login')">{{modal==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}}</button></form></dialog></div></body></html>
+<p role="alert" v-if="error" class="error">{{error}}</p>
+<template v-if="modal==='deleteMaterial'">
+  <p class="removal-text">Материал «{{target.title}}»<span v-if="target.filename"> и файл «{{target.filename}}»</span>
+    {{target.filename ? 'исчезнут' : 'исчезнет'}} из курса у всех учеников. Отменить удаление нельзя.</p>
+  <div class="removal-actions">
+    <button type="button" class="outline" :disabled="busy" @click="close">Отмена</button>
+    <button type="submit" class="primary remove" :disabled="busy">{{busy?'Удаляем…':actionLabel}}</button>
+  </div>
+</template>
+<button v-else class="primary" :disabled="busy">{{busy?'Сохраняем…':actionLabel}}</button>
+<button type="button" class="switch" v-if="modal==='login' || modal==='register'" @click="open(modal==='login'?'register':'login')">{{modal==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}}</button></form></dialog></div></body></html>
